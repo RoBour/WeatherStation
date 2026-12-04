@@ -1,4 +1,4 @@
-# A szerver konténer-image-ének építése és mentése .tar fájlba, a Synology
+﻿# A szerver konténer-image-ének építése és mentése .tar fájlba, a Synology
 # Container Manager "Image > Hozzáadás > Hozzáadás fájlból" funkciójához.
 #
 #   .\scripts\docker-image.ps1               x86-64 NAS (Intel / AMD processzor)
@@ -20,6 +20,9 @@ New-Item -ItemType Directory -Force $dist | Out-Null
 $out = Join-Path $dist "weatherstation-server_${version}_docker-$Arch.tar"
 
 Write-Host "Építés: weatherstation-server $version ($Arch) -> $out"
+# A docker a folyamatjelzést a stderr-re írja; a Windows PowerShell 5.1 ezt
+# "Stop" mellett hibának venné, ezért itt csak a kilépési kódot figyeljük.
+$ErrorActionPreference = "Continue"
 docker buildx build `
     --platform "linux/$Arch" `
     --build-arg "VERSION=$version" `
