@@ -1,0 +1,17 @@
+# Firmware
+firmware/.pio/
+firmware/.vscode/
+firmware/include/secrets.h
+
+# Rust
+target/
+
+# Node
+node_modules/
+dist/
+
+# Helyi adatok, titkok
+*.db
+*.db-wal
+*.db-shm
+.env
