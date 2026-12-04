@@ -318,26 +318,12 @@ Hozzáférés: a helyi hálózatról az olvasás token nélkül megy (vagy opcio
 
 ### 6.4 Telepítés Synology-ra
 
-```yaml
-# deploy/synology/compose.yaml
-services:
-  weatherstation:
-    image: weatherstation-server:latest
-    container_name: weatherstation
-    restart: unless-stopped
-    ports:
-      - "8090:8090"
-    volumes:
-      - /volume1/docker/weatherstation/data:/data
-    environment:
-      - WS_ADMIN_TOKEN=${WS_ADMIN_TOKEN}
-      - TZ=Europe/Budapest
-```
+A kész fájl: [deploy/synology/compose.yaml](../deploy/synology/compose.yaml), a lépésről lépésre leírás: [deploy/synology/README.md](../deploy/synology/README.md). A beállítások környezeti változók (`WS_DEVICES` = állomás:token párok, `WS_ALTITUDE_M`, `WS_TZ`, opcionálisan `WS_MEASURE_S` / `WS_SEND_S`, `WS_BACKUP_DAYS`), így a Container Manager felületén szerkeszthetők; a konténerben nincs shell.
 
 - A NAS-on már fut a **Container Manager** és benne az InternetMonitor Agent; az időjárás-szerver egy második projekt lesz mellette, ugyanazzal a módszerrel (Projekt > Létrehozás, `compose.yaml` beillesztése).
 - **Nincs portütközés**: az IM Agent `network_mode: host`-tal a 8765-ös porton fut, az időjárás-szerver bridge hálózaton a **8090**-es portot publikálja. Az állomásnak és a böngészőnek csak ezt az egy portot kell elérnie.
-- A konténer az IM-hez hasonlóan nem root felhasználóként fut (UID 65532). Ha a NAS megosztott mappájába kerül az adat, előtte egyszer: `sudo chown 65532:65532 /volume1/docker/weatherstation/data`.
-- Az image-et ugyanazzal a build-folyamattal készítjük, mint az IM Agentét (statikus bináris, minimális alap image), és a NAS-ra `.tar`-ként töltjük fel (Container Manager > Image > Importálás).
+- A konténer az IM-hez hasonlóan nem root felhasználóként fut (UID 65532). Az adatmappát egyszer neki kell adni (`chown 65532:65532`), SSH nélkül a DSM Feladatütemezőjével.
+- Az image-et ugyanazzal a build-folyamattal készítjük, mint az IM Agentét (statikus bináris, minimális alap image), és a NAS-ra `.tar`-ként töltjük fel (`scripts/docker-image.ps1`, majd Container Manager > Image > Hozzáadás fájlból).
 - Az image **multi-arch** (linux/amd64 + linux/arm64), a NAS processzorától függetlenül működik.
 - A NAS kapjon **fix IP-t** (DHCP-foglalás a routeren) – ezt írjuk be az állomásba.
 - Mentés: Hyper Backup a `/volume1/docker/weatherstation` mappára; plusz a szerver naponta `VACUUM INTO`-val pillanatképet készít.

@@ -1,0 +1,31 @@
+# Időjárás-állomás szerver – Synology Container Manager projekt
+# (Projekt > Létrehozás, útvonal: /volume1/docker/weatherstation, majd ennek a
+# fájlnak a tartalmát illeszd be). Részletek: deploy/synology/README.md
+#
+# Az InternetMonitor Agent (host hálózat, 8765-ös port) mellett fut, nem ütköznek.
+
+services:
+  weatherstation:
+    image: weatherstation-server:latest
+    container_name: weatherstation
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    volumes:
+      # A mappát egyszer a 65532-es felhasználónak kell adni (lásd README).
+      - /volume1/docker/weatherstation/data:/data
+    environment:
+      # Állomás azonosító:token – a tokent a firmware include/secrets.h fájljába
+      # is be kell írni (WS_DEVICE_TOKEN). Több állomás: vesszővel elválasztva.
+      WS_DEVICES: "ws-kert-01:IDE-JON-A-TOKEN"
+      # Az állomás tengerszint feletti magassága méterben (a tengerszinti nyomáshoz)
+      WS_ALTITUDE_M: "112"
+      WS_TZ: "Europe/Budapest"
+      # Opcionális: az állomás mérési / küldési intervalluma másodpercben.
+      # Ha meg van adva, az állomás a következő küldéskor átveszi.
+      # WS_MEASURE_S: "300"
+      # WS_SEND_S: "600"
+      # Ennyi napi adatbázis-mentést tart meg a data/backups mappában
+      WS_BACKUP_DAYS: "7"
+      TZ: "Europe/Budapest"
+    stop_grace_period: 15s

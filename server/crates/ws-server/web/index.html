@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Időjárás-állomás</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --text: #1c1f24; --muted: #6b7280; --line: #e3e6ea;
+    --temp: #e4572e; --dew: #4c8bf5; --rh: #17a398; --press: #8a5cf6; --bat: #d99a00; --sol: #7cb518;
+    --bad: #d64545; --ok: #2e9e5b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14161a; --card: #1e2126; --text: #e7e9ec; --muted: #9aa1ab; --line: #31353c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 16px 20px 4px; }
+  header h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  main { padding: 8px 20px 32px; max-width: 1200px; margin: 0 auto; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card h2 { margin: 0 0 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
+  .big { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .big small { font-size: 16px; font-weight: 500; color: var(--muted); margin-left: 2px; }
+  .row { color: var(--muted); font-size: 13px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .row b { color: var(--text); font-weight: 500; }
+  .outlook { font-size: 13px; margin-top: 6px; }
+  .stale { color: var(--bad); font-weight: 600; }
+  .fresh { color: var(--ok); }
+  .ranges { display: flex; gap: 6px; margin: 22px 0 10px; flex-wrap: wrap; }
+  .ranges button { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 6px; padding: 5px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+  .ranges button.on { background: var(--text); color: var(--card); border-color: var(--text); }
+  .charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 12px; }
+  @media (max-width: 520px) { .charts { grid-template-columns: 1fr; } }
+  .chart { position: relative; height: 230px; padding: 10px 12px 6px; }
+  .chart canvas { width: 100%; height: 190px; display: block; }
+  .legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+  .tip { position: absolute; pointer-events: none; background: var(--text); color: var(--card); font-size: 12px; padding: 4px 7px; border-radius: 5px; white-space: nowrap; display: none; font-variant-numeric: tabular-nums; }
+  .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty code { background: var(--card); padding: 2px 6px; border-radius: 4px; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 0 0 20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Időjárás-állomás</h1>
+  <span class="sub" id="sub">betöltés…</span>
+</header>
+<main>
+  <div id="empty" class="empty" hidden>
+    <p><b>Még nem érkezett adat.</b></p>
+    <p>Állítsd be az állomás <code>secrets.h</code> fájljában a szerver címét és a tokent,<br>
+       a szerveren pedig a <code>WS_DEVICES</code> változót.</p>
+  </div>
+  <div id="content" hidden>
+    <section class="cards">
+      <div class="card"><h2>Hőmérséklet</h2>
+        <div class="big" id="temp">–</div>
+        <div class="row">Ma: <b id="tmin">–</b> / <b id="tmax">–</b></div>
+        <div class="row">Harmatpont: <b id="dew">–</b></div></div>
+      <div class="card"><h2>Páratartalom</h2>
+        <div class="big" id="rh">–</div>
+        <div class="row">Ma: <b id="rhmin">–</b> – <b id="rhmax">–</b></div></div>
+      <div class="card"><h2>Légnyomás (tengerszinti)</h2>
+        <div class="big" id="press">–</div>
+        <div class="row">3 óra alatt: <b id="pdelta">–</b> · állomásszint: <b id="pst">–</b></div>
+        <div class="outlook" id="outlook"></div></div>
+      <div class="card"><h2>Akkumulátor</h2>
+        <div class="big" id="bat">–</div>
+        <div class="row">Feszültség: <b id="vbat">–</b> · napelem: <b id="vsol">–</b></div>
+        <div class="row" id="charging"></div></div>
+      <div class="card"><h2>Állomás</h2>
+        <div class="row">Utoljára: <b id="seen">–</b></div>
+        <div class="row">Firmware: <b id="fw">–</b> · érzékelő: <b id="sensor">–</b></div>
+        <div class="row">Wi-Fi: <b id="rssi">–</b> · ébren: <b id="wake">–</b></div>
+        <div class="row">Mérések: <b id="total">–</b></div>
+        <div class="row" id="errors"></div></div>
+    </section>
+
+    <div class="ranges" id="ranges">
+      <button data-h="24" class="on">24 óra</button>
+      <button data-h="72">3 nap</button>
+      <button data-h="168">7 nap</button>
+      <button data-h="720">30 nap</button>
+      <button data-h="8784">1 év</button>
+    </div>
+    <section class="charts">
+      <div class="card chart"><div class="legend"><span><i style="background:var(--temp)"></i>Hőmérséklet °C</span><span><i style="background:var(--dew)"></i>Harmatpont °C</span></div><canvas id="c-temp"></canvas><div class="tip"></div></div>
+      <div class="card chart"><div class="legend"><span><i style="background:var(--rh)"></i>Páratartalom %</span></div><canvas id="c-rh"></canvas><div class="tip"></div></div>
+      <div class="card chart"><div class="legend"><span><i style="background:var(--press)"></i>Légnyomás hPa</span></div><canvas id="c-press"></canvas><div class="tip"></div></div>
+      <div class="card chart"><div class="legend"><span><i style="background:var(--bat)"></i>Akku V</span><span><i style="background:var(--sol)"></i>Napelem V</span></div><canvas id="c-bat"></canvas><div class="tip"></div></div>
+    </section>
+  </div>
+</main>
+<footer id="footer"></footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt = (v, d = 1, unit = "") => v == null ? "–" : v.toFixed(d).replace(".", ",") + unit;
+let hours = 24;
+
+function ago(ts) {
+  const s = Math.max(0, Date.now() / 1000 - ts);
+  if (s < 90) return "most";
+  if (s < 3600) return Math.round(s / 60) + " perce";
+  if (s < 86400) return Math.round(s / 3600) + " órája";
+  return Math.round(s / 86400) + " napja";
+}
+
+async function getJson(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(url + ": " + r.status);
+  return r.json();
+}
+
+function renderCurrent(c) {
+  const r = c.reading || {}, d = c.device;
+  $("temp").innerHTML = r.temp_c == null ? "–" : fmt(r.temp_c) + "<small>°C</small>";
+  $("tmin").textContent = fmt(c.today.temp_min_c, 1, " °C");
+  $("tmax").textContent = fmt(c.today.temp_max_c, 1, " °C");
+  $("dew").textContent = fmt(r.dew_point_c, 1, " °C");
+  $("rh").innerHTML = r.rh_pct == null ? "–" : fmt(r.rh_pct, 0) + "<small>%</small>";
+  $("rhmin").textContent = fmt(c.today.rh_min_pct, 0, " %");
+  $("rhmax").textContent = fmt(c.today.rh_max_pct, 0, " %");
+  const p = c.pressure;
+  $("press").innerHTML = r.sea_level_hpa == null ? "–" :
+    fmt(r.sea_level_hpa) + "<small>hPa " + (p ? p.arrow : "") + "</small>";
+  $("pdelta").textContent = p ? (p.delta_3h_hpa > 0 ? "+" : "") + fmt(p.delta_3h_hpa, 1, " hPa") : "–";
+  $("pst").textContent = fmt(r.pressure_hpa, 1, " hPa");
+  $("outlook").textContent = p ? p.outlook : "A trendhez 3 órányi adat kell.";
+  const b = c.battery;
+  $("bat").innerHTML = b ? b.percent + "<small>%</small>" : "–";
+  $("vbat").textContent = b ? fmt(b.vbat, 2, " V") : "–";
+  $("vsol").textContent = b ? fmt(b.vsol, 2, " V") : "–";
+  $("charging").textContent = b && b.charging_likely ? "☀ Valószínűleg tölt" : "";
+  const stale = Date.now() / 1000 - d.last_seen > 30 * 60;
+  $("seen").textContent = ago(d.last_seen);
+  $("seen").className = stale ? "stale" : "fresh";
+  $("fw").textContent = d.fw || "–";
+  $("sensor").textContent = d.sensor || "–";
+  $("rssi").textContent = d.rssi == null ? "–" : d.rssi + " dBm";
+  $("wake").textContent = d.wake_ms == null ? "–" : d.wake_ms + " ms";
+  $("total").textContent = d.readings_total.toLocaleString("hu-HU");
+  $("errors").innerHTML = d.errors.length ? '<span class="stale">Hibák: ' + d.errors.join(", ") + "</span>" : "";
+  $("sub").textContent = d.id + " · frissítve " + new Date().toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit" });
+}
+
+// ---------- egyszerű vonaldiagram (canvas) ----------
+const charts = {};
+
+function niceStep(range, target) {
+  const raw = range / target, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const n = raw / mag;
+  return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * mag;
+}
+
+function drawChart(id, ts, series, decimals, hover) {
+  const cv = $(id), dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext("2d");
+  g.scale(dpr, dpr);
+  g.clearRect(0, 0, W, H);
+  g.font = "11px system-ui, sans-serif";
+  const muted = css("--muted"), line = css("--line");
+
+  const vals = series.flatMap(s => s.data).filter(v => v != null);
+  if (!ts.length || !vals.length) {
+    g.fillStyle = muted; g.fillText("Nincs adat ebben az időszakban", 12, H / 2); return;
+  }
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const step = niceStep(hi - lo, 4);
+  const L = 44, R = 8, T = 6, B = 20;
+  const x0 = ts[0], x1 = Math.max(ts[ts.length - 1], x0 + 1);
+  const X = t => L + (t - x0) / (x1 - x0) * (W - L - R);
+  const Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+
+  g.strokeStyle = line; g.fillStyle = muted; g.lineWidth = 1; g.textAlign = "right";
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    const y = Math.round(Y(v)) + 0.5;
+    g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke();
+    g.fillText(v.toFixed(step < 1 ? (step < 0.1 ? 2 : 1) : 0).replace(".", ","), L - 6, y + 4);
+  }
+  const span = x1 - x0, multiDay = span > 2 * 86400;
+  const tStep = [3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400, 2 * 86400, 7 * 86400, 30 * 86400]
+    .find(s => span / s <= 7) || 30 * 86400;
+  g.textAlign = "center";
+  const tzOff = new Date().getTimezoneOffset() * 60;
+  for (let t = Math.ceil((x0 - tzOff) / tStep) * tStep + tzOff; t <= x1; t += tStep) {
+    const d = new Date(t * 1000);
+    const label = multiDay ? (d.getMonth() + 1) + "." + d.getDate() + "."
+      : String(d.getHours()).padStart(2, "0") + ":00";
+    g.fillText(label, X(t), H - 5);
+  }
+
+  // A mérések közötti nagy szünetet (kiesés) nem kötjük össze
+  const typical = ts.length > 2 ? (ts[ts.length - 1] - ts[0]) / (ts.length - 1) : 600;
+  const gap = Math.max(typical * 3, 1800);
+  for (const s of series) {
+    g.strokeStyle = s.color; g.lineWidth = 1.8; g.beginPath();
+    let pen = false;
+    for (let i = 0; i < ts.length; i++) {
+      const v = s.data[i];
+      if (v == null || (i > 0 && ts[i] - ts[i - 1] > gap)) { pen = false; if (v == null) continue; }
+      pen ? g.lineTo(X(ts[i]), Y(v)) : g.moveTo(X(ts[i]), Y(v));
+      pen = true;
+    }
+    g.stroke();
+  }
+
+  if (hover != null) {
+    const x = X(ts[hover]);
+    g.strokeStyle = muted; g.lineWidth = 1; g.beginPath(); g.moveTo(x, T); g.lineTo(x, H - B); g.stroke();
+    for (const s of series) {
+      const v = s.data[hover]; if (v == null) continue;
+      g.fillStyle = s.color; g.beginPath(); g.arc(x, Y(v), 3, 0, 7); g.fill();
+    }
+  }
+  charts[id] = { ts, series, decimals, X, L, W };
+}
+
+function attachHover(id) {
+  const cv = $(id), tip = cv.parentElement.querySelector(".tip");
+  cv.addEventListener("mousemove", e => {
+    const c = charts[id]; if (!c || !c.ts.length) return;
+    const mx = e.offsetX;
+    let best = 0;
+    for (let i = 1; i < c.ts.length; i++) if (Math.abs(c.X(c.ts[i]) - mx) < Math.abs(c.X(c.ts[best]) - mx)) best = i;
+    drawChart(id, c.ts, c.series, c.decimals, best);
+    const d = new Date(c.ts[best] * 1000);
+    tip.innerHTML = d.toLocaleString("hu-HU", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "<br>" +
+      c.series.map(s => s.label + ": " + fmt(s.data[best], c.decimals)).join("<br>");
+    tip.style.display = "block";
+    tip.style.left = Math.min(mx + 14, cv.clientWidth - tip.offsetWidth) + "px";
+    tip.style.top = "30px";
+  });
+  cv.addEventListener("mouseleave", () => {
+    const c = charts[id]; tip.style.display = "none";
+    if (c) drawChart(id, c.ts, c.series, c.decimals);
+  });
+}
+
+function renderHistory(h) {
+  drawChart("c-temp", h.ts, [
+    { data: h.temp_c, color: css("--temp"), label: "Hőmérséklet" },
+    { data: h.dew_point_c, color: css("--dew"), label: "Harmatpont" }], 1);
+  drawChart("c-rh", h.ts, [{ data: h.rh_pct, color: css("--rh"), label: "Pára" }], 0);
+  drawChart("c-press", h.ts, [{ data: h.sea_level_hpa, color: css("--press"), label: "Nyomás" }], 1);
+  drawChart("c-bat", h.ts, [
+    { data: h.vbat, color: css("--bat"), label: "Akku" },
+    { data: h.vsol, color: css("--sol"), label: "Napelem" }], 2);
+}
+
+let lastHistory = null;
+async function refresh() {
+  try {
+    const c = await getJson("/api/v1/current");
+    $("empty").hidden = !!c; $("content").hidden = !c;
+    if (!c) { $("sub").textContent = "nincs adat"; return; }
+    renderCurrent(c);
+    lastHistory = await getJson("/api/v1/history?hours=" + hours);
+    if (lastHistory) renderHistory(lastHistory);
+  } catch (e) {
+    $("sub").textContent = "a szerver nem érhető el (" + e.message + ")";
+  }
+}
+
+$("ranges").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll("#ranges button").forEach(x => x.classList.toggle("on", x === b));
+  hours = +b.dataset.h; refresh();
+});
+["c-temp", "c-rh", "c-press", "c-bat"].forEach(attachHover);
+window.addEventListener("resize", () => lastHistory && renderHistory(lastHistory));
+fetch("/api/v1/health").then(r => r.json()).then(h => $("footer").textContent = "ws-server " + h.version).catch(() => {});
+refresh();
+setInterval(refresh, 60000);
+</script>
+</body>
+</html>

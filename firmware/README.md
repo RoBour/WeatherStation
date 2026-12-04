@@ -59,6 +59,8 @@ Ha a feltöltés nem indul el, tartsd nyomva a lapon a **BOOT** gombot, amíg a 
 
 Másold le az `include/secrets.example.h` fájlt `include/secrets.h` néven, és töltsd ki. Amíg nincs kitöltve, a firmware **próbaüzemben** fut: nem kapcsolja be a Wi-Fi-t, hanem a szervernek szánt JSON-csomagot a soros konzolra írja. Az F0-hoz ez így pont megfelelő.
 
+A szerver telepítése és a token beállítása: [deploy/synology/README.md](../deploy/synology/README.md). Sikeres küldés után a szerver válaszából az állomás beállítja az óráját (a kijelzőn megjelenik az idő), és átveszi a szerveren megadott intervallumokat.
+
 ## Mit kell látnod a soros konzolon
 
 ```text
